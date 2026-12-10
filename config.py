@@ -34,5 +34,5 @@ DATA_DIR = os.environ.get("DATA_DIR", "data")
 
 # --- Branding ---
 BRAND_HANDLE = os.environ.get("BRAND_HANDLE", "@irizmemon")
-BRAND_NAME = os.environ.get("BRAND_NAME", "Daily Editorial Brief")
-PAPERS = os.environ.get("PAPERS", "Dawn, The Nation")
+BRAND_NAME = os.environ.get("BRAND_NAME", "Daily Current Affairs")
+PAPERS = os.environ.get("PAPERS", "Dawn, The Nation, The Washington Post, The New York Times, Newsweek, Middle East Eye, Middle East Monitor, Reuters, BBC, Al Jazeera, The Economist, Foreign Policy")

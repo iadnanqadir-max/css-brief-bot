@@ -55,7 +55,7 @@ def build(b, state):
 
 
 def caption_of(b):
-    return b.get("caption", "").strip() + "\n\n" + " ".join(b.get("hashtags", []))
+    return b.get("caption", "").strip() + "\n\n" + " ".join(b.get("hashtags", [])[:30])
 
 
 def post_accounts(state, accounts, label="Posted"):
