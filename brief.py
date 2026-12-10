@@ -38,14 +38,28 @@ def _client():
 def _run(messages):
     client = _client()
     tools = [{"type": config.WEB_SEARCH_TOOL, "name": "web_search", "max_uses": config.MAX_SEARCHES}]
+    texts = []
     for _ in range(6):  # continue if the server pauses a long search turn
-        resp = client.messages.create(model=config.CLAUDE_MODEL, max_tokens=4000,
+        resp = client.messages.create(model=config.CLAUDE_MODEL, max_tokens=8000,
                                       system=SYSTEM, tools=tools, messages=messages)
+        texts.append("".join(b.text for b in resp.content if getattr(b, "type", "") == "text"))
+        messages = messages + [{"role": "assistant", "content": resp.content}]
+        print(f"[brief] stop_reason={resp.stop_reason} text_chars={len(texts[-1])}", flush=True)
         if resp.stop_reason == "pause_turn":
-            messages = messages + [{"role": "assistant", "content": resp.content}]
             continue
         break
+    text = "\n".join(texts)
+    try:
+        return _parse(text)
+    except (ValueError, json.JSONDecodeError):
+        pass
+    # No usable JSON yet: ask once more, without tools, to write it from what was found.
+    messages = messages + [{"role": "user", "content":
+                            "Now write the final brief from what you found. Return ONLY the JSON object."}]
+    resp = client.messages.create(model=config.CLAUDE_MODEL, max_tokens=8000,
+                                  system=SYSTEM, messages=messages)
     text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+    print(f"[brief] retry stop_reason={resp.stop_reason} text_chars={len(text)}", flush=True)
     return _parse(text)
 
 
