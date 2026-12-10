@@ -20,7 +20,7 @@ WA_TEMPLATE_LANG = os.environ.get("WA_TEMPLATE_LANG", "en")
 # Instagram accounts to post to. "auto": True = posts at 7:45 unless you reply SKIP;
 # "auto": False = only posts after you reply OK on WhatsApp.
 IG_ACCOUNTS = json.loads(os.environ.get("IG_ACCOUNTS", json.dumps([
-    {"name": "irizmemon", "id": "17841405449795630", "page_id": "107341878322457", "auto": False},
+    {"name": "irizmemon", "id": "17841405449795630", "page_id": "107341878322457", "auto": True},
     # To add @cssvission later: {"name": "cssvission", "id": "17841453720247640", "page_id": "101173642710099", "auto": True},
 ])))
 IG_TOKEN = os.environ.get("IG_TOKEN", "")          # optional: a Page token that never expires

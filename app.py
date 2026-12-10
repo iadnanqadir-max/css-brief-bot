@@ -1,4 +1,5 @@
 """The web app: daily run, WhatsApp webhook (your OK / EDIT / SKIP), and image hosting."""
+import datetime
 import json
 import os
 import threading
@@ -24,7 +25,7 @@ app.mount("/media", StaticFiles(directory=os.path.join(config.DATA_DIR, "media")
 
 AUTO = ", ".join("@" + a["name"] for a in config.IG_ACCOUNTS if a.get("auto"))
 MANUAL = ", ".join("@" + a["name"] for a in config.IG_ACCOUNTS if not a.get("auto"))
-HELP = ((f"{AUTO} auto-posts at 7:45 unless you reply SKIP or EDIT." if AUTO else "Nothing is posted automatically.")
+HELP = ((f"{AUTO} auto-posts at 8:00 am unless you reply SKIP." if AUTO else "Nothing is posted automatically.")
         + (f" {MANUAL} posts only after your OK." if MANUAL else "") + "\n"
         "Reply:\n*OK* – post to all accounts now\n*OK " + (config.IG_ACCOUNTS[0]["name"] if config.IG_ACCOUNTS else "name") + "* – post to one account only\n*EDIT: your instruction* – e.g. EDIT: make slide 2 shorter\n"
         "*SKIP* – don't post today\n*PREVIEW* – send the preview again\n*RUN* – make a fresh brief now")
@@ -195,6 +196,14 @@ def auto_post():
     with LOCK:
         state = load()
         if state.get("status") != "pending":
+            return
+        # Only auto-post today's brief, never an old one left over from a failed day.
+        today = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=5))).date()
+        try:
+            bday = datetime.datetime.strptime(state["brief"].get("date", ""), "%d %B %Y").date()
+        except (ValueError, KeyError):
+            bday = None
+        if bday != today:
             return
         post_accounts(state, [a for a in config.IG_ACCOUNTS if a.get("auto")], "Auto-posted")
         waiting = [a["name"] for a in config.IG_ACCOUNTS if a["name"] not in state.get("posted", {})]
