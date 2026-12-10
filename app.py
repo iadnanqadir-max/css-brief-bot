@@ -1,0 +1,213 @@
+"""The web app: daily run, WhatsApp webhook (your OK / EDIT / SKIP), and image hosting."""
+import json
+import os
+import threading
+import time
+import traceback
+
+from fastapi import FastAPI, Request, Response, BackgroundTasks, HTTPException
+from fastapi.staticfiles import StaticFiles
+
+import config
+import brief as brief_mod
+import slides
+import whatsapp as wa
+import instagram as ig
+
+os.makedirs(os.path.join(config.DATA_DIR, "media"), exist_ok=True)
+STATE_FILE = os.path.join(config.DATA_DIR, "state.json")
+LOCK = threading.Lock()
+SEEN = set()
+
+app = FastAPI()
+app.mount("/media", StaticFiles(directory=os.path.join(config.DATA_DIR, "media")), name="media")
+
+AUTO = ", ".join("@" + a["name"] for a in config.IG_ACCOUNTS if a.get("auto"))
+MANUAL = ", ".join("@" + a["name"] for a in config.IG_ACCOUNTS if not a.get("auto"))
+HELP = ((f"{AUTO} auto-posts at 7:45 unless you reply SKIP or EDIT." if AUTO else "Nothing is posted automatically.")
+        + (f" {MANUAL} posts only after your OK." if MANUAL else "") + "\n"
+        "Reply:\n*OK* – post to all accounts now\n*OK " + (config.IG_ACCOUNTS[0]["name"] if config.IG_ACCOUNTS else "name") + "* – post to one account only\n*EDIT: your instruction* – e.g. EDIT: make slide 2 shorter\n"
+        "*SKIP* – don't post today\n*PREVIEW* – send the preview again\n*RUN* – make a fresh brief now")
+
+
+# ---------- state ----------
+def load():
+    try:
+        with open(STATE_FILE) as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def save(state):
+    with open(STATE_FILE, "w") as f:
+        json.dump(state, f, ensure_ascii=False, indent=1)
+
+
+# ---------- core steps ----------
+def build(b, state):
+    version = str(int(time.time()))
+    outdir = os.path.join(config.DATA_DIR, "media", version)
+    paths = slides.render(b, outdir)
+    state.update(status="pending", brief=b, version=version, posted={},
+                 images=[f"{config.PUBLIC_BASE_URL}/media/{version}/{os.path.basename(p)}" for p in paths])
+    save(state)
+
+
+def caption_of(b):
+    return b.get("caption", "").strip() + "\n\n" + " ".join(b.get("hashtags", []))
+
+
+def post_accounts(state, accounts, label="Posted"):
+    """Post today's carousel to the given accounts, skipping ones already done."""
+    posted = state.setdefault("posted", {})
+    for acc in accounts:
+        if acc["name"] in posted:
+            continue
+        try:
+            _, link = ig.publish_carousel(state["images"], caption_of(state["brief"]), acc["id"], acc.get("page_id"))
+            posted[acc["name"]] = link
+            save(state)
+            wa.send_text(f"✅ {label} to @{acc['name']}: {link}")
+        except Exception as e:
+            wa.send_text(f"⚠️ Posting to @{acc['name']} failed: {e}\nReply OK {acc['name']} to retry.")
+    if all(a["name"] in posted for a in config.IG_ACCOUNTS):
+        state["status"] = "posted"
+    save(state)
+
+
+def send_preview(state):
+    r = wa.send_text(f"📰 Today's brief is ready ({state['brief'].get('date', '')}). Preview below 👇")
+    if wa.window_closed(r):
+        wa.send_template()           # WhatsApp needs a template outside the 24h window
+        state["awaiting_reply"] = True
+        save(state)
+        return
+    for i, url in enumerate(state["images"]):
+        wa.send_image(url, f"Slide {i + 1}/{len(state['images'])}")
+        time.sleep(1)
+    wa.send_text("*Caption:*\n\n" + caption_of(state["brief"]))
+    wa.send_text(HELP)
+    state["awaiting_reply"] = False
+    save(state)
+
+
+def daily_run():
+    with LOCK:
+        state = load()
+        try:
+            b = brief_mod.generate_brief()
+            build(b, state)
+            send_preview(state)
+        except Exception as e:
+            traceback.print_exc()
+            wa.send_text(f"⚠️ Today's brief failed: {e}\nReply RUN to try again.")
+
+
+def handle_command(text):
+    cmd = text.strip()
+    low = cmd.lower()
+    with LOCK:
+        state = load()
+        if state.get("awaiting_reply") and state.get("status") == "pending" and low not in ("skip",):
+            send_preview(state)  # first reply after a template just opens the chat window
+            return
+        words = low.split()
+        if words and words[0] in ("ok", "yes", "post", "haan", "ji"):
+            if state.get("status") != "pending":
+                wa.send_text("Nothing is waiting to be posted. Reply RUN to make a new brief.")
+                return
+            target = words[1].lstrip("@") if len(words) > 1 else ""
+            accounts = [a for a in config.IG_ACCOUNTS if not target or target in a["name"]]
+            if not accounts:
+                wa.send_text("I don't know that account. Accounts: " + ", ".join(a["name"] for a in config.IG_ACCOUNTS))
+                return
+            wa.send_text("Posting to Instagram…")
+            post_accounts(state, accounts)
+        elif low.startswith("edit"):
+            if not state.get("brief"):
+                wa.send_text("No brief to edit yet. Reply RUN.")
+                return
+            wa.send_text("Revising… (about a minute)")
+            try:
+                b = brief_mod.revise_brief(state["brief"], cmd[4:].lstrip(" :-"))
+                build(b, state)
+                send_preview(state)
+            except Exception as e:
+                wa.send_text(f"⚠️ Revision failed: {e}")
+        elif low == "skip":
+            state["status"] = "skipped"
+            save(state)
+            wa.send_text("Okay, nothing will be posted today.")
+        elif low == "preview" and state.get("images"):
+            send_preview(state)
+        elif low == "run":
+            pass  # handled outside the lock below
+        else:
+            wa.send_text(HELP)
+    if low == "run":
+        wa.send_text("Making a fresh brief… (2–4 minutes)")
+        daily_run()
+
+
+# ---------- routes ----------
+@app.get("/")
+def home():
+    return {"ok": True, "status": load().get("status", "none")}
+
+
+@app.get("/run")
+def run(key: str, bg: BackgroundTasks):
+    if key != config.RUN_SECRET:
+        raise HTTPException(403)
+    bg.add_task(daily_run)
+    return {"started": True}
+
+
+def auto_post():
+    """Called by a second cron (e.g. 7:45). Posts today's brief if you haven't replied SKIP."""
+    with LOCK:
+        state = load()
+        if state.get("status") != "pending":
+            return
+        post_accounts(state, [a for a in config.IG_ACCOUNTS if a.get("auto")], "Auto-posted")
+        waiting = [a["name"] for a in config.IG_ACCOUNTS if a["name"] not in state.get("posted", {})]
+        if waiting:
+            wa.send_text("Still waiting for your OK: " + ", ".join("@" + w for w in waiting)
+                         + "\nReply OK to post there too, or SKIP.")
+
+
+@app.get("/autopost")
+def autopost(key: str, bg: BackgroundTasks):
+    if key != config.RUN_SECRET:
+        raise HTTPException(403)
+    bg.add_task(auto_post)
+    return {"started": True}
+
+
+@app.get("/webhook")
+def verify(request: Request):
+    p = request.query_params
+    if p.get("hub.mode") == "subscribe" and p.get("hub.verify_token") == config.WA_VERIFY_TOKEN:
+        return Response(p.get("hub.challenge", ""), media_type="text/plain")
+    raise HTTPException(403)
+
+
+@app.post("/webhook")
+async def incoming(request: Request, bg: BackgroundTasks):
+    body = await request.json()
+    try:
+        for entry in body.get("entry", []):
+            for change in entry.get("changes", []):
+                for m in change.get("value", {}).get("messages", []):
+                    if m.get("from") != config.OWNER_WHATSAPP or m.get("id") in SEEN:
+                        continue  # only YOU can control the bot
+                    SEEN.add(m["id"])
+                    text = (m.get("text", {}).get("body")
+                            or m.get("button", {}).get("text")
+                            or m.get("interactive", {}).get("button_reply", {}).get("title") or "")
+                    if text:
+                        bg.add_task(handle_command, text)
+    except Exception:
+        traceback.print_exc()
+    return {"ok": True}  # always answer Meta quickly
