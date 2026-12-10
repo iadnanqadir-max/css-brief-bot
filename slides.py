@@ -1,25 +1,22 @@
-"""Draws the Instagram carousel (1080x1350 portrait JPGs) from the brief.
+"""Draws the variable-length square Instagram carousel (1080 x 1080 JPGs) from the brief.
 
-Palette: navy, burgundy, deep teal backgrounds with gold accents and cream cards.
-Every slide carries the @handle in the header, the footer and as a faint diagonal watermark.
+Design: flat navy #0C447C, Montserrat ExtraBold headlines, Inter body, 90 px padding,
+small letter-spaced label top-left, content anchored to the bottom, "Swipe →" bottom-left.
 """
+import datetime
 import os
 from PIL import Image, ImageDraw, ImageFont
 import config
 
-W, H = 1080, 1080
-NAVY = (16, 31, 61)
-BURGUNDY = (112, 24, 44)
-TEAL = (17, 84, 92)
-GOLD = (214, 172, 82)
-CREAM = (250, 245, 234)
-INK = (24, 30, 46)
-WHITE = (255, 255, 255)
-SOFT = (226, 220, 205)
-BGS = [NAVY, BURGUNDY, TEAL]
-M = 64  # side margin
+W = H = 1080
+PAD = 90
+BG = (0x0C, 0x44, 0x7C)
+WHITE = (0xFF, 0xFF, 0xFF)
+BODY = (0xE6, 0xF1, 0xFB)
+LABEL = (0xB5, 0xD4, 0xF4)
+ACCENT = (0x85, 0xB7, 0xEB)
 HERE = os.path.dirname(os.path.abspath(__file__))
-SANS, BOLD, SERIF = "DejaVuSans.ttf", "DejaVuSans-Bold.ttf", "DejaVuSerif-Bold.ttf"
+HEAD, REG, MED = "Montserrat-ExtraBold.ttf", "Inter-Regular.ttf", "Inter-Medium.ttf"
 _cache = {}
 
 
@@ -35,8 +32,22 @@ def _handle():
     return h if h.startswith("@") else "@" + h
 
 
-def _shade(c, f):
-    return tuple(max(0, min(255, int(v * f))) for v in c)
+def _short_date(text):
+    for fmt in ("%d %B %Y", "%d %b %Y"):
+        try:
+            return datetime.datetime.strptime(text.strip(), fmt).strftime("%d %b %Y").upper()
+        except (ValueError, AttributeError):
+            pass
+    return str(text or "").upper()
+
+
+def _spaced(d, xy, text, font, fill, spacing=4):
+    """Draw text with letter-spacing (Pillow has none built in)."""
+    x, y = xy
+    for ch in text:
+        d.text((x, y), ch, font=font, fill=fill)
+        x += d.textlength(ch, font=font) + spacing
+    return x
 
 
 def _wrap(d, text, font, width):
@@ -54,239 +65,121 @@ def _wrap(d, text, font, width):
     return lines
 
 
-def _block(d, x, y, text, font, color, width, gap=10, draw=True):
-    for line in _wrap(d, text, font, width):
-        if draw:
-            d.text((x, y), line, font=font, fill=color)
-        y += font.size + gap
-    return y
-
-
-def _watermark(img):
-    """Faint diagonal @handle across the middle of the slide."""
-    layer = Image.new("RGBA", (W, 260), (0, 0, 0, 0))
-    ld = ImageDraw.Draw(layer)
-    f = _font(BOLD, 120)
-    t = _handle()
-    ld.text(((W - ld.textlength(t, font=f)) / 2, 50), t, font=f, fill=(150, 150, 150, 34))
-    layer = layer.rotate(32, expand=True, resample=Image.BICUBIC)
-    base = img.convert("RGBA")
-    base.alpha_composite(layer, ((W - layer.width) // 2, (H - layer.height) // 2))
-    return base.convert("RGB")
-
-
-def _frame(n, total, bg):
-    img = Image.new("RGB", (W, H), bg)
+def _base(label):
+    img = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(img)
-    d.rectangle([0, 0, W, 12], fill=GOLD)
-    d.rectangle([0, H - 12, W, H], fill=GOLD)
-    f = _font(BOLD, 26)
-    d.text((M, 42), config.BRAND_NAME.upper(), font=f, fill=GOLD)
-    t = _handle()
-    d.text((W - M - d.textlength(t, font=f), 42), t, font=f, fill=GOLD)
-    d.line([M, 86, W - M, 86], fill=_shade(GOLD, 0.6), width=2)
+    _spaced(d, (PAD, PAD), label.upper(), _font(MED, 36), LABEL)
     return img, d
 
 
-def _footer(d, n, total, left=""):
-    f = _font(SANS, 24)
-    y = H - 70
-    if left:
-        d.text((M, y), left[:60], font=f, fill=SOFT)
-    t = _handle()
-    fb = _font(BOLD, 26)
-    d.text(((W - d.textlength(t, font=fb)) / 2, y - 1), t, font=fb, fill=GOLD)
-    label = f"{n}/{total}"
-    d.text((W - M - d.textlength(label, font=f), y), label, font=f, fill=SOFT)
+def _bottom(d, left, show_handle=True):
+    f = _font(MED, 38)
+    y = H - PAD - 38
+    d.text((PAD, y - 4), left, font=f, fill=ACCENT)
+    if show_handle:
+        t = _handle()
+        d.text((W - PAD - d.textlength(t, font=f), y - 4), t, font=f, fill=ACCENT)
 
 
-def _pill(d, x, y, text, bg=GOLD, fg=INK, size=24):
-    f = _font(BOLD, size)
-    t = str(text).upper()
-    w = d.textlength(t, font=f)
-    d.rounded_rectangle([x, y, x + w + 40, y + size + 22], radius=(size + 22) // 2, fill=bg)
-    d.text((x + 20, y + 10), t, font=f, fill=fg)
-    return x + w + 40
+# ---- content block, measured then drawn, anchored above the bottom line ----
+
+def _block_items(d, tag, title, body_lines, bullets, hsize, bsize):
+    """Return a list of (kind, payload, height) rows for the content block."""
+    width = W - 2 * PAD
+    hf, bf = _font(HEAD, hsize), _font(REG, bsize)
+    rows = []
+    if tag:
+        rows.append(("tag", tag, 36 + 30))
+    hl = _wrap(d, title, hf, width)
+    rows.append(("head", (hl, hf), int(len(hl) * hsize * 1.1) + 34))
+    for t in body_lines:
+        ls = _wrap(d, t, bf, width)
+        rows.append(("body", (ls, bf), int(len(ls) * bsize * 1.5) + 8))
+    for t in bullets:
+        ls = _wrap(d, t, bf, width - 44)
+        rows.append(("bullet", (ls, bf), int(len(ls) * bsize * 1.5) + 14))
+    return rows, len(hl)
 
 
-def _topic_layout(d, s, scale):
-    """Return fonts for a topic slide at a given scale (1.0 = largest)."""
-    return {
-        "title": _font(SERIF, int(60 * scale)),
-        "line": _font(SANS, int(32 * scale)),
-        "point": _font(SANS, int(33 * scale)),
-        "ex": _font(SANS, int(29 * scale)),
-    }
-
-
-def _topic_height(d, s, f):
-    cw = W - 2 * M
-    y = 150 + 60  # pill
-    y = _block(d, 0, y, s.get("title", ""), f["title"], 0, cw, 12, draw=False) + 14
-    y = _block(d, 0, y, s.get("one_line", ""), f["line"], 0, cw, 8, draw=False) + 30
-    if s.get("stat"):
-        y += 108
-    y += 40  # card padding
-    for p in s.get("points", [])[:3]:
-        y = _block(d, 0, y, p, f["point"], 0, cw - 140, 8, draw=False) + 28
-    y += 20 + 40
-    y = _block(d, 0, y + 50, s.get("example", ""), f["ex"], 0, cw - 80, 8, draw=False) + 40
-    return y
-
-
-def _topic(s, n, total, bg):
-    img, d = _frame(n, total, bg)
-    cw = W - 2 * M
-    for scale in (1.3, 1.2, 1.1, 1.0, 0.93, 0.86, 0.8, 0.74, 0.68):
-        f = _topic_layout(d, s, scale)
-        if _topic_height(d, s, f) <= H - 110:
+def _content(d, tag, title, body_lines=(), bullets=(), hmax=100):
+    top_limit = PAD + 36 + 60          # below the label
+    bottom_limit = H - PAD - 38 - 64   # above "Swipe →"
+    avail = bottom_limit - top_limit
+    best = None
+    for bsize in (42, 40, 38, 36, 34):         # keep body text large first
+        for hsize in range(hmax, 75, -4):      # then shrink the headline a little
+            rows, nlines = _block_items(d, tag, title, body_lines, bullets, hsize, bsize)
+            total = sum(r[2] for r in rows)
+            if total <= avail and nlines <= 3:
+                best = rows
+                break
+        if best:
             break
-    y = 120
-    _pill(d, M, y, s.get("tag", "Current Affairs"))
-    y += 70
-    y = _block(d, M, y, s.get("title", ""), f["title"], WHITE, cw, 12) + 14
-    y = _block(d, M, y, s.get("one_line", ""), f["line"], SOFT, cw, 8) + 30
+    if best is None:
+        best = rows
+    total = sum(r[2] for r in best)
+    y = max(top_limit, bottom_limit - total)
+    for kind, payload, h in best:
+        if kind == "tag":
+            _spaced(d, (PAD, y), payload.upper(), _font(MED, 36), ACCENT)
+        elif kind == "head":
+            lines, f = payload
+            for i, ln in enumerate(lines):
+                d.text((PAD, y + int(i * f.size * 1.1)), ln, font=f, fill=WHITE)
+        elif kind == "body":
+            lines, f = payload
+            for i, ln in enumerate(lines):
+                d.text((PAD, y + int(i * f.size * 1.5)), ln, font=f, fill=BODY)
+        elif kind == "bullet":
+            lines, f = payload
+            d.text((PAD, y), "•", font=f, fill=ACCENT)
+            for i, ln in enumerate(lines):
+                d.text((PAD + 44, y + int(i * f.size * 1.5)), ln, font=f, fill=BODY)
+        y += h
 
-    st = s.get("stat") or None
-    if isinstance(st, dict) and st.get("value"):
-        d.rounded_rectangle([M, y, W - M, y + 88], radius=20, fill=_shade(bg, 0.72), outline=GOLD, width=3)
-        fv = _font(BOLD, 50)
-        v = str(st.get("value"))[:12]
-        d.text((M + 30, y + 16), v, font=fv, fill=GOLD)
-        lx = M + 30 + d.textlength(v, font=fv) + 28
-        lf = _font(SANS, 28)
-        lab = str(st.get("label", ""))
-        while d.textlength(lab, font=lf) > W - M - lx - 24 and len(lab) > 4:
-            lab = lab[:-2]
-        d.text((lx, y + 28), lab, font=lf, fill=WHITE)
-        y += 108
 
-    # cream card with numbered points
-    pts = s.get("points", [])[:3]
-    top = y
-    yy = top + 40
-    heights = []
-    for p in pts:
-        e = _block(d, 0, yy, p, f["point"], 0, cw - 140, 8, draw=False)
-        heights.append((yy, e))
-        yy = e + 28
-    d.rounded_rectangle([M, top, W - M, yy + 12], radius=26, fill=CREAM)
-    for i, (p, (py, _)) in enumerate(zip(pts, heights), 1):
-        cx, cy = M + 56, py + f["point"].size // 2 + 2
-        d.ellipse([cx - 26, cy - 26, cx + 26, cy + 26], fill=bg)
-        nf = _font(BOLD, 28)
-        d.text((cx - d.textlength(str(i), font=nf) / 2, cy - 17), str(i), font=nf, fill=GOLD)
-        _block(d, M + 110, py, p, f["point"], INK, cw - 140, 8)
-    y = yy + 12 + 34
+# ---- slides ----
 
-    # easy example box
-    ex = s.get("example", "")
-    if ex:
-        eh = _block(d, 0, 0, ex, f["ex"], 0, cw - 80, 8, draw=False)
-        d.rounded_rectangle([M, y, W - M, y + eh + 84], radius=22, fill=_shade(bg, 0.72))
-        d.rectangle([M, y + 18, M + 8, y + eh + 66], fill=GOLD)
-        d.text((M + 36, y + 22), "EASY EXAMPLE", font=_font(BOLD, 24), fill=GOLD)
-        _block(d, M + 36, y + 64, ex, f["ex"], WHITE, cw - 80, 8)
-
-    img = _watermark(img)
-    d = ImageDraw.Draw(img)
-    _footer(d, n, total, "Source: " + s.get("source", "") if s.get("source") else "")
+def _cover(brief, label, n_items):
+    img, d = _base(label)
+    _content(d, None, f"{n_items} headlines every CSS aspirant should know",
+             [brief.get("hook", "")], hmax=100)
+    _bottom(d, "Swipe →")
     return img
 
 
-def _cover(brief, n, total):
-    img, d = _frame(n, total, BURGUNDY)
-    d.rounded_rectangle([M - 20, 120, W - M + 20, H - 110], radius=30, outline=GOLD, width=3)
-    _pill(d, M + 20, 160, "For CSS  •  PMS  •  Competitive exams")
-    y = _block(d, M + 20, 230, "Current Affairs", _font(SERIF, 80), WHITE, W - 2 * M - 40, 10)
-    y = _block(d, M + 20, y, "in 2 minutes", _font(SERIF, 58), GOLD, W - 2 * M - 40, 10) + 6
-    y = _block(d, M + 20, y, brief.get("date", ""), _font(SANS, 34), SOFT, W - 2 * M - 40) + 34
-    d.text((M + 20, y), "TODAY'S TOPICS", font=_font(BOLD, 28), fill=GOLD)
-    sw = "Swipe  →"
-    sf = _font(BOLD, 30)
-    d.text((W - M - 20 - d.textlength(sw, font=sf), y - 2), sw, font=sf, fill=GOLD)
-    y += 52
-    for i, s in enumerate(brief.get("slides", [])[:5], 1):
-        d.rounded_rectangle([M + 20, y, W - M - 20, y + 64], radius=16, fill=_shade(BURGUNDY, 0.75))
-        nf = _font(BOLD, 30)
-        d.text((M + 46, y + 14), f"{i:02d}", font=nf, fill=GOLD)
-        t = s.get("title", "")
-        tf = _font(SANS, 29)
-        while d.textlength(t, font=tf) > W - 2 * M - 190 and len(t) > 10:
-            t = t[:-2].rstrip() + "…" if not t.endswith("…") else t[:-3].rstrip() + "…"
-        d.text((M + 120, y + 16), t, font=tf, fill=WHITE)
-        y += 76
-    img = _watermark(img)
-    d = ImageDraw.Draw(img)
-    _footer(d, n, total, "Educational content")
+def _news(item, label):
+    img, d = _base(label)
+    pts = [p for p in item.get("points", []) if p][:3]
+    _content(d, item.get("tag", "INTERNATIONAL"), item.get("title", ""), bullets=pts, hmax=96)
+    _bottom(d, "Swipe →")
     return img
 
 
-def _facts(brief, n, total):
-    img, d = _frame(n, total, NAVY)
-    _pill(d, M, 120, "Key facts for MCQs")
-    y = _block(d, M, 190, "Quick revision", _font(SERIF, 60), WHITE, W - 2 * M) + 20
-    facts = brief.get("key_facts", [])[:6]
-    for size in (31, 29, 27, 25):
-        ff = _font(SANS, size)
-        tot = y + sum(_block(d, 0, 0, t, ff, 0, W - 2 * M - 130, 6, draw=False) + 48 for t in facts)
-        if tot <= H - 110:
-            break
-    for i, t in enumerate(facts, 1):
-        h = _block(d, 0, 0, t, ff, 0, W - 2 * M - 130, 6, draw=False)
-        d.rounded_rectangle([M, y, W - M, y + h + 30], radius=18, fill=CREAM)
-        d.rounded_rectangle([M, y, M + 84, y + h + 30], radius=18, fill=GOLD)
-        nf = _font(BOLD, 34)
-        d.text((M + 42 - d.textlength(str(i), font=nf) / 2, y + (h + 30) / 2 - 20), str(i), font=nf, fill=INK)
-        _block(d, M + 110, y + 15, t, ff, INK, W - 2 * M - 130, 6)
-        y += h + 48
-    img = _watermark(img)
-    d = ImageDraw.Draw(img)
-    _footer(d, n, total, "Save for revision")
-    return img
-
-
-def _question(brief, n, total):
-    img, d = _frame(n, total, TEAL)
-    _pill(d, M, 120, "Practice question")
-    q = brief.get("exam_question", "")
-    qf = _font(SERIF, 48)
-    qh = _block(d, 0, 0, q, qf, 0, W - 2 * M - 80, 14, draw=False)
-    d.rounded_rectangle([M, 210, W - M, 210 + qh + 90], radius=28, fill=CREAM)
-    d.text((M + 36, 196), "“", font=_font(SERIF, 120), fill=GOLD)
-    _block(d, M + 40, 260, q, qf, INK, W - 2 * M - 80, 14)
-    y = 210 + qh + 140
-    y = _block(d, M, y, "Write a short outline of your answer in the comments.", _font(SANS, 34), SOFT, W - 2 * M) + 50
-    d.rounded_rectangle([M, y, W - M, y + 230], radius=28, fill=_shade(TEAL, 0.7), outline=GOLD, width=3)
-    t = f"Follow {_handle()}"
-    fb = _font(BOLD, 56)
-    d.text(((W - d.textlength(t, font=fb)) / 2, y + 40), t, font=fb, fill=GOLD)
-    t2 = "Daily current affairs  •  Save  •  Share"
-    f2 = _font(SANS, 32)
-    d.text(((W - d.textlength(t2, font=f2)) / 2, y + 130), t2, font=f2, fill=WHITE)
-    _block(d, M, H - 170, "For educational purposes only. Personal page; views are not official.",
-           _font(SANS, 24), SOFT, W - 2 * M)
-    img = _watermark(img)
-    d = ImageDraw.Draw(img)
-    _footer(d, n, total, "")
+def _terms(brief, label):
+    img, d = _base(label)
+    terms = brief.get("key_terms") or []
+    lines = []
+    for t in terms[:5]:
+        if isinstance(t, dict):
+            lines.append(f"{t.get('term', '')}: {t.get('meaning', '')}")
+        else:
+            lines.append(str(t))
+    _content(d, None, "Key terms of the day", bullets=lines, hmax=96)
+    _bottom(d, f"Follow {_handle()} for daily briefs", show_handle=False)
     return img
 
 
 def render(brief, outdir):
     os.makedirs(outdir, exist_ok=True)
-    slides = brief.get("slides", [])
-    total = len(slides) + 3
-    paths = [_save(_cover(brief, 1, total), outdir, 1)]
-    for i, s in enumerate(slides):
-        n = i + 2
-        paths.append(_save(_topic(s, n, total, BGS[i % len(BGS)]), outdir, n))
-    n = len(slides) + 2
-    paths.append(_save(_facts(brief, n, total), outdir, n))
-    paths.append(_save(_question(brief, n + 1, total), outdir, n + 1))
+    label = f"Daily Brief · {_short_date(brief.get('date', ''))}"
+    items = brief.get("slides", [])[:8]   # 3-8 news slides, as the day needs
+    imgs = [_cover(brief, label, len(items))]
+    imgs += [_news(s, label) for s in items]
+    imgs.append(_terms(brief, label))
+    paths = []
+    for n, img in enumerate(imgs, 1):
+        p = os.path.join(outdir, f"slide_{n:02d}.jpg")
+        img.save(p, "JPEG", quality=94)
+        paths.append(p)
     return paths
-
-
-def _save(img, outdir, n):
-    p = os.path.join(outdir, f"slide_{n:02d}.jpg")
-    img.save(p, "JPEG", quality=92)
-    return p
