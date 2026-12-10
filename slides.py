@@ -7,7 +7,7 @@ import os
 from PIL import Image, ImageDraw, ImageFont
 import config
 
-W, H = 1080, 1350
+W, H = 1080, 1080
 NAVY = (16, 31, 61)
 BURGUNDY = (112, 24, 44)
 TEAL = (17, 84, 92)
@@ -125,7 +125,7 @@ def _topic_height(d, s, f):
     y = _block(d, 0, y, s.get("title", ""), f["title"], 0, cw, 12, draw=False) + 14
     y = _block(d, 0, y, s.get("one_line", ""), f["line"], 0, cw, 8, draw=False) + 30
     if s.get("stat"):
-        y += 150
+        y += 108
     y += 40  # card padding
     for p in s.get("points", [])[:3]:
         y = _block(d, 0, y, p, f["point"], 0, cw - 140, 8, draw=False) + 28
@@ -149,13 +149,17 @@ def _topic(s, n, total, bg):
 
     st = s.get("stat") or None
     if isinstance(st, dict) and st.get("value"):
-        d.rounded_rectangle([M, y, W - M, y + 124], radius=22, fill=_shade(bg, 0.72), outline=GOLD, width=3)
-        fv = _font(BOLD, 64)
+        d.rounded_rectangle([M, y, W - M, y + 88], radius=20, fill=_shade(bg, 0.72), outline=GOLD, width=3)
+        fv = _font(BOLD, 50)
         v = str(st.get("value"))[:12]
-        d.text((M + 34, y + 26), v, font=fv, fill=GOLD)
-        lx = M + 34 + d.textlength(v, font=fv) + 30
-        _block(d, lx, y + 30, st.get("label", ""), _font(SANS, 30), WHITE, W - M - lx - 30, 6)
-        y += 150
+        d.text((M + 30, y + 16), v, font=fv, fill=GOLD)
+        lx = M + 30 + d.textlength(v, font=fv) + 28
+        lf = _font(SANS, 28)
+        lab = str(st.get("label", ""))
+        while d.textlength(lab, font=lf) > W - M - lx - 24 and len(lab) > 4:
+            lab = lab[:-2]
+        d.text((lx, y + 28), lab, font=lf, fill=WHITE)
+        y += 108
 
     # cream card with numbered points
     pts = s.get("points", [])[:3]
@@ -194,22 +198,24 @@ def _cover(brief, n, total):
     img, d = _frame(n, total, BURGUNDY)
     d.rounded_rectangle([M - 20, 120, W - M + 20, H - 110], radius=30, outline=GOLD, width=3)
     _pill(d, M + 20, 160, "For CSS  •  PMS  •  Competitive exams")
-    y = _block(d, M + 20, 250, "Current Affairs", _font(SERIF, 92), WHITE, W - 2 * M - 40, 10)
-    y = _block(d, M + 20, y, "in 2 minutes", _font(SERIF, 70), GOLD, W - 2 * M - 40, 10) + 10
-    y = _block(d, M + 20, y, brief.get("date", ""), _font(SANS, 36), SOFT, W - 2 * M - 40) + 40
+    y = _block(d, M + 20, 230, "Current Affairs", _font(SERIF, 80), WHITE, W - 2 * M - 40, 10)
+    y = _block(d, M + 20, y, "in 2 minutes", _font(SERIF, 58), GOLD, W - 2 * M - 40, 10) + 6
+    y = _block(d, M + 20, y, brief.get("date", ""), _font(SANS, 34), SOFT, W - 2 * M - 40) + 34
     d.text((M + 20, y), "TODAY'S TOPICS", font=_font(BOLD, 28), fill=GOLD)
-    y += 56
+    sw = "Swipe  →"
+    sf = _font(BOLD, 30)
+    d.text((W - M - 20 - d.textlength(sw, font=sf), y - 2), sw, font=sf, fill=GOLD)
+    y += 52
     for i, s in enumerate(brief.get("slides", [])[:5], 1):
-        d.rounded_rectangle([M + 20, y, W - M - 20, y + 84], radius=18, fill=_shade(BURGUNDY, 0.75))
-        nf = _font(BOLD, 34)
-        d.text((M + 46, y + 22), f"{i:02d}", font=nf, fill=GOLD)
+        d.rounded_rectangle([M + 20, y, W - M - 20, y + 64], radius=16, fill=_shade(BURGUNDY, 0.75))
+        nf = _font(BOLD, 30)
+        d.text((M + 46, y + 14), f"{i:02d}", font=nf, fill=GOLD)
         t = s.get("title", "")
-        tf = _font(SANS, 31)
+        tf = _font(SANS, 29)
         while d.textlength(t, font=tf) > W - 2 * M - 190 and len(t) > 10:
             t = t[:-2].rstrip() + "…" if not t.endswith("…") else t[:-3].rstrip() + "…"
-        d.text((M + 130, y + 24), t, font=tf, fill=WHITE)
-        y += 100
-    d.text((M + 20, H - 200), "Swipe  →", font=_font(BOLD, 34), fill=GOLD)
+        d.text((M + 120, y + 16), t, font=tf, fill=WHITE)
+        y += 76
     img = _watermark(img)
     d = ImageDraw.Draw(img)
     _footer(d, n, total, "Educational content")
