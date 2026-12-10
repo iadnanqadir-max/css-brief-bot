@@ -82,17 +82,29 @@ def _run(messages):
     messages = messages + [{"role": "user", "content":
                             "Now write the final brief from what you found. Return ONLY the JSON object."}]
     resp = client.messages.create(model=config.CLAUDE_MODEL, max_tokens=8000,
-                                  system=SYSTEM, messages=messages)
+                                  system=SYSTEM, tools=tools, tool_choice={"type": "none"},
+                                  messages=messages)
     text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
     print(f"[brief] retry stop_reason={resp.stop_reason} text_chars={len(text)}", flush=True)
     return _parse(text)
 
 
 def _parse(text):
-    start, end = text.find("{"), text.rfind("}")
-    if start == -1 or end == -1:
+    """Find the JSON object in the reply (tolerates code fences and extra text)."""
+    dec = json.JSONDecoder()
+    best = None
+    i = text.find("{")
+    while i != -1:
+        try:
+            obj, _ = dec.raw_decode(text[i:])
+            if isinstance(obj, dict) and obj.get("slides"):
+                best = obj
+        except json.JSONDecodeError:
+            pass
+        i = text.find("{", i + 1)
+    if best is None:
         raise ValueError("Claude did not return JSON:\n" + text[:500])
-    return json.loads(text[start:end + 1])
+    return best
 
 
 def generate_brief():
