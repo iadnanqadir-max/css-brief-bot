@@ -156,6 +156,32 @@ def home():
     return {"ok": True, "status": load().get("status", "none")}
 
 
+PRIVACY_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8">
+<title>CSS Brief Bot - Privacy Policy</title></head>
+<body style="font-family:sans-serif;max-width:720px;margin:40px auto;line-height:1.6">
+<h1>Privacy Policy - CSS Brief Bot</h1>
+<p>CSS Brief Bot is a personal tool run by Rizwan Qadir. It prepares a daily
+newspaper highlights post for CSS/PMS aspirants, sends a preview to its owner
+on WhatsApp, and publishes to the owner's own Instagram account after approval.</p>
+<h2>Data we use</h2>
+<p>The bot only processes messages sent by its owner's WhatsApp number. Messages
+from anyone else are ignored and not stored. It does not collect, sell or share
+personal data of Instagram or WhatsApp users.</p>
+<h2>Storage</h2>
+<p>Only the current day's draft post is kept temporarily on the server and is
+overwritten the next day.</p>
+<h2>Data deletion</h2>
+<p>To request deletion of any data, contact iadnanqadir@gmail.com. Any data will
+be deleted within 7 days.</p>
+<p>Last updated: 10 December 2026</p>
+</body></html>"""
+
+
+@app.get("/privacy")
+def privacy():
+    return Response(content=PRIVACY_HTML, media_type="text/html")
+
+
 @app.get("/run")
 def run(key: str, bg: BackgroundTasks):
     if key != config.RUN_SECRET:
