@@ -37,9 +37,9 @@ def _client():
 
 def _run(messages):
     client = _client()
-    tools = [{"type": config.WEB_SEARCH_TOOL, "name": "web_search", "max_uses": 15}]
+    tools = [{"type": config.WEB_SEARCH_TOOL, "name": "web_search", "max_uses": config.MAX_SEARCHES}]
     for _ in range(6):  # continue if the server pauses a long search turn
-        resp = client.messages.create(model=config.CLAUDE_MODEL, max_tokens=8000,
+        resp = client.messages.create(model=config.CLAUDE_MODEL, max_tokens=4000,
                                       system=SYSTEM, tools=tools, messages=messages)
         if resp.stop_reason == "pause_turn":
             messages = messages + [{"role": "assistant", "content": resp.content}]

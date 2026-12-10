@@ -4,7 +4,8 @@ import os
 
 # --- Claude (Anthropic API) ---
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
-CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-sonnet-5-5")
+CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-haiku-5-5")  # cheaper; set to claude-sonnet-5-5 for richer briefs
+MAX_SEARCHES = int(os.environ.get("MAX_SEARCHES", "8"))
 WEB_SEARCH_TOOL = os.environ.get("WEB_SEARCH_TOOL", "web_search_20250305")
 
 # --- WhatsApp Cloud API (Meta) ---
