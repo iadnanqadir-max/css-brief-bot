@@ -1,0 +1,19 @@
+name: Daily brief
+on:
+  schedule:
+    - cron: "0 2 * * *"      # 07:00 Pakistan time - make the brief
+    - cron: "*/10 * * * *"   # every 10 min - keep the bot awake
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake or run the bot
+        env:
+          RUN_SECRET: ${{ secrets.RUN_SECRET }}
+          EVENT: ${{ github.event.schedule }}
+        run: |
+          curl -s -m 90 https://css-brief-bot.onrender.com/ || true
+          if [ "$EVENT" = "0 2 * * *" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            curl -s -m 90 "https://css-brief-bot.onrender.com/run?key=$RUN_SECRET"
+          fi
