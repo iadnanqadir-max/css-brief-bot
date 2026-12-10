@@ -2,6 +2,7 @@ name: Daily brief
 on:
   schedule:
     - cron: "0 2 * * *"      # 07:00 Pakistan time - make the brief
+    - cron: "0 3 * * *"      # 08:00 Pakistan time - auto-post if no reply
     - cron: "*/10 * * * *"   # every 10 min - keep the bot awake
   workflow_dispatch:
 jobs:
@@ -16,4 +17,7 @@ jobs:
           curl -s -m 90 https://css-brief-bot.onrender.com/ || true
           if [ "$EVENT" = "0 2 * * *" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             curl -s -m 90 "https://css-brief-bot.onrender.com/run?key=$RUN_SECRET"
+          fi
+          if [ "$EVENT" = "0 3 * * *" ]; then
+            curl -s -m 90 "https://css-brief-bot.onrender.com/autopost?key=$RUN_SECRET"
           fi
