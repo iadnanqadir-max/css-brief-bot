@@ -21,6 +21,21 @@ LOCK = threading.Lock()
 SEEN = set()
 
 app = FastAPI()
+
+
+@app.on_event("startup")
+def _link_whatsapp_account():
+    """Make sure Meta forwards incoming WhatsApp messages (your OK/SKIP) to this app."""
+    def go():
+        import requests
+        try:
+            r = requests.post(
+                f"https://graph.facebook.com/{config.GRAPH_VERSION}/{config.WA_BUSINESS_ACCOUNT_ID}/subscribed_apps",
+                params={"access_token": config.WA_TOKEN}, timeout=30)
+            print(f"[startup] link WhatsApp account to app: {r.status_code} {r.text[:200]}", flush=True)
+        except Exception as e:
+            print(f"[startup] link WhatsApp account failed: {e}", flush=True)
+    threading.Thread(target=go, daemon=True).start()
 app.mount("/media", StaticFiles(directory=os.path.join(config.DATA_DIR, "media")), name="media")
 
 AUTO = ", ".join("@" + a["name"] for a in config.IG_ACCOUNTS if a.get("auto"))
@@ -235,6 +250,7 @@ async def incoming(request: Request, bg: BackgroundTasks):
         for entry in body.get("entry", []):
             for change in entry.get("changes", []):
                 for m in change.get("value", {}).get("messages", []):
+                    print(f"[webhook] message from ...{str(m.get('from'))[-4:]}", flush=True)
                     if m.get("from") != config.OWNER_WHATSAPP or m.get("id") in SEEN:
                         continue  # only YOU can control the bot
                     SEEN.add(m["id"])

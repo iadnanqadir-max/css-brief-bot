@@ -26,6 +26,7 @@ IG_ACCOUNTS = json.loads(os.environ.get("IG_ACCOUNTS", json.dumps([
 IG_TOKEN = os.environ.get("IG_TOKEN", "")          # optional: a Page token that never expires
 IG_USER_TOKEN = os.environ.get("IG_USER_TOKEN", "")  # your long-lived user token (from Access Token Debugger)
 GRAPH_VERSION = os.environ.get("GRAPH_VERSION", "v27.0")
+WA_BUSINESS_ACCOUNT_ID = os.environ.get("WA_BUSINESS_ACCOUNT_ID", "1803627560935292")
 
 # --- App ---
 PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "").rstrip("/")  # e.g. https://css-brief.onrender.com
