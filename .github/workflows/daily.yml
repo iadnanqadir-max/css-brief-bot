@@ -1,23 +1,15 @@
 name: Daily brief
+# The 7:00 am brief, 8:00 am auto-post and keep-awake pings now run on cron-job.org,
+# which is on time. This workflow stays only as a manual "Run workflow" button.
 on:
-  schedule:
-    - cron: "0 2 * * *"      # 07:00 Pakistan time - make the brief
-    - cron: "0 3 * * *"      # 08:00 Pakistan time - auto-post if no reply
-    - cron: "*/10 * * * *"   # every 10 min - keep the bot awake
   workflow_dispatch:
 jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - name: Wake or run the bot
+      - name: Make a brief now
         env:
           RUN_SECRET: ${{ secrets.RUN_SECRET }}
-          EVENT: ${{ github.event.schedule }}
         run: |
           curl -s -m 90 https://css-brief-bot.onrender.com/ || true
-          if [ "$EVENT" = "0 2 * * *" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            curl -s -m 90 "https://css-brief-bot.onrender.com/run?key=$RUN_SECRET"
-          fi
-          if [ "$EVENT" = "0 3 * * *" ]; then
-            curl -s -m 90 "https://css-brief-bot.onrender.com/autopost?key=$RUN_SECRET"
-          fi
+          curl -s -m 90 "https://css-brief-bot.onrender.com/run?key=$RUN_SECRET"
