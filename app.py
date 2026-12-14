@@ -198,10 +198,25 @@ def privacy():
     return Response(content=PRIVACY_HTML, media_type="text/html")
 
 
+def _today_pkt():
+    return datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=5))).date()
+
+
+def _has_todays_brief(state):
+    try:
+        d = datetime.datetime.strptime(state["brief"].get("date", ""), "%d %B %Y").date()
+    except (ValueError, KeyError, AttributeError):
+        return False
+    return d == _today_pkt()
+
+
 @app.get("/run")
-def run(key: str, bg: BackgroundTasks):
+def run(key: str, bg: BackgroundTasks, backup: int = 0):
+    """backup=1 is used by the 7:15 / 7:30 safety runs: they only act if today's brief is missing."""
     if key != config.RUN_SECRET:
         raise HTTPException(403)
+    if backup and _has_todays_brief(load()):
+        return {"started": False, "reason": "today's brief already exists"}
     bg.add_task(daily_run)
     return {"started": True}
 
