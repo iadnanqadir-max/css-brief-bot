@@ -242,6 +242,29 @@ def auto_post():
                          + "\nReply OK to post there too, or SKIP.")
 
 
+def custom_run(b):
+    """Send a ready-made special post (e.g. one topic in depth) for your OK, like the daily brief."""
+    with LOCK:
+        state = load()
+        try:
+            build(b, state)
+            send_preview(state)
+        except Exception as e:
+            traceback.print_exc()
+            wa.send_text(f"⚠️ Special post failed: {e}")
+
+
+@app.post("/custom")
+async def custom(key: str, request: Request, bg: BackgroundTasks):
+    if key != config.RUN_SECRET:
+        raise HTTPException(403)
+    b = await request.json()
+    if not b.get("slides"):
+        raise HTTPException(400, "no slides")
+    bg.add_task(custom_run, b)
+    return {"started": True}
+
+
 @app.get("/autopost")
 def autopost(key: str, bg: BackgroundTasks):
     if key != config.RUN_SECRET:

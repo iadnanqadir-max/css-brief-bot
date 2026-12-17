@@ -221,13 +221,14 @@ def render(brief, outdir):
     os.makedirs(outdir, exist_ok=True)
     t = THEMES[pick_theme(brief)]
     day = _parse_date(brief.get("date", ""))
-    label = f"Daily Brief · {day.strftime('%d %b').upper()}"
+    label = brief.get("label") or f"Daily Brief · {day.strftime('%d %b').upper()}"
     items = brief.get("slides", [])[:8]          # 3-8 news slides, as the day needs
     total = len(items) + 2
     slides = []
 
     s = Slide(t, label, 1, total)
-    s.block(None, f"{len(items)} headlines every CSS aspirant should know", [brief.get("hook", "")], cover=True)
+    s.block(None, brief.get("cover_title") or f"{len(items)} headlines every CSS aspirant should know",
+            [brief.get("hook", "")], cover=True)
     s.bottom("Swipe →")
     slides.append(s)
 
@@ -242,7 +243,7 @@ def render(brief, outdir):
     terms = []
     for k in (brief.get("key_terms") or [])[:5]:
         terms.append(f"{k.get('term', '')}: {k.get('meaning', '')}" if isinstance(k, dict) else str(k))
-    s.block(None, "Key terms of the day", bullets=terms)
+    s.block(None, brief.get("terms_title") or "Key terms of the day", bullets=terms)
     s.bottom(f"Follow {_handle()} for daily briefs", show_handle=False)
     slides.append(s)
 
