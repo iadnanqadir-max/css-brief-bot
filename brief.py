@@ -7,13 +7,24 @@ import config
 SCHEMA = """Return ONLY a JSON object, no other text, in this exact shape:
 {
   "date": "9 December 2026",
-  "hook": "One-line hook for the cover, max 12 words",
+  "teasers": ["Short headline 1", "Short headline 2", "Short headline 3"],
   "slides": [
     {"tag": "ECONOMY",
+     "paper": "CA · Pakistan Affairs",
      "title": "Headline, max 32 characters",
-     "points": ["Key fact, max 10 words", "Key fact, max 10 words", "Why it matters for CSS: max 10 words"],
+     "points": ["Key fact with a number or name, max 12 words", "Key fact, max 12 words"],
+     "analysis": "Cause and effect in one neutral sentence, max 20 words",
      "source": "Dawn, Reuters"}
   ],
+  "deep_dive": {
+    "title": "Topic of the day's biggest story, max 32 characters",
+    "paper": "CA · Pakistan Affairs",
+    "background": "Context in one sentence, max 22 words",
+    "impact": "What it changes, in one sentence, max 22 words",
+    "challenges": "Trade-offs or hurdles stated neutrally, max 22 words",
+    "exam_question": "A likely CSS-style exam question, max 22 words"
+  },
+  "mcqs": [{"q": "Question, max 14 words", "options": ["a", "b", "c", "d"], "answer": "b"}],
   "key_terms": [{"term": "Fiscal deficit", "meaning": "Plain meaning, max 10 words"}],
   "caption": "Instagram caption (see rules)",
   "hashtags": ["#CSS2027", "..."],
@@ -28,8 +39,7 @@ and other renowned newspapers, periodicals and official sites (UN, World Bank, I
 Confirm facts across more than one source where possible, and keep only facts, not any outlet's opinion or slant.
 
 TOPIC CHOICE (very important):
-- Choose as many news items as today's news genuinely deserves: at least 3, at most 8. Do not pad with weak stories;
-  on a busy day include more. One item per slide.
+- Choose the 4 or 5 most exam-relevant news items (never fewer than 4, never more than 5). One item per slide.
 - Tag each item with one of: ECONOMY, FOREIGN POLICY, GOVERNANCE, INTERNATIONAL, ENVIRONMENT, SCIENCE & TECH, HEALTH,
   EDUCATION, ENERGY. ECONOMY: data, trade, budgets, IMF/World Bank reports. FOREIGN POLICY: Pakistan's agreements, visits,
   MoUs, cooperation deals, stated factually. GOVERNANCE: new policies, laws, reforms, public-service schemes, official reports,
@@ -40,14 +50,24 @@ TOPIC CHOICE (very important):
 - Never express an opinion, judgement or prediction. No loaded words. Educational tone only.
 
 WRITING (slides are read on a phone, in very large type):
-- Headlines: max 32 characters (they show in very large type), plain and factual.
-- 2 or 3 points per item, each max 10 words. The last point starts with "Why it matters for CSS:".
-- Hook: max 12 words. Key terms: 3 to 5 (more on busier days), each meaning max 10 words, taken from today's items.
+- Headlines: max 32 characters, plain and factual. Teasers: the 3 most important headlines, max 30 characters each.
+- Each item has exactly 2 fact points (max 12 words each, include a figure, name or date where possible),
+  then one "analysis" sentence (max 20 words) that explains cause and effect or significance for Pakistan or the world.
+  Analysis must be neutral and educational: explain mechanisms, trade-offs and implications; never praise or blame any
+  government, party, leader or institution, and never predict political outcomes.
+- "paper": the CSS paper(s) it serves, e.g. "CA · Pakistan Affairs", "CA · IR", "Economics", "Gender Studies",
+  "Environmental Science", "Governance & Public Policy", "Everyday Science". Max 30 characters.
+- deep_dive: take the day's biggest exam-relevant item and add background, impact, challenges (both sides of any
+  trade-off, neutrally) and one likely CSS-style exam question (e.g. "Critically evaluate...", "Discuss...").
+- mcqs: exactly 3 MCQs testing facts from today's items; 4 short options each (max 5 words); "answer" is the
+  correct option's letter (a, b, c or d). Vary the correct letter.
+- Key terms: 4 or 5, each meaning max 10 words, taken from today's items.
 - Short words, short sentences. Write everything in your own words. Never copy sentences. No quotes.
 - "source" = the outlet name(s) only.
 
-CAPTION: 120-180 words. Hook line first, then a one-line summary of each item, then "Save this post for revision and share it with a fellow aspirant.",
-then "Follow @irizmemon for daily current affairs.", then "For educational purposes only. Personal page; views are not official."
+CAPTION: 120-180 words. Hook line first, then a one-line summary of each item, then "Comment your quiz answers below 👇",
+then "Save this post for revision and share it with a fellow aspirant.", then "Follow @irizmemon for daily current affairs.",
+then "For educational purposes only. Personal page; views are not official." (Quiz answers are added automatically; do not include them.)
 HASHTAGS: 22-28, mixing big reach tags (#education, #currentaffairs, #pakistan, #studygram, #generalknowledge, #worldnews)
 with niche exam tags (#CSS2027, #CSS, #PMS, #FPSC, #PPSC, #SPSC, #cssaspirants, #pmsaspirants, #csspreparation) and 4-6 topic tags.
 {SCHEMA}"""

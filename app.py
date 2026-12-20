@@ -71,7 +71,11 @@ def build(b, state):
 
 
 def caption_of(b):
-    return b.get("caption", "").strip() + "\n\n" + " ".join(b.get("hashtags", [])[:30])
+    cap = b.get("caption", "").strip()
+    mcqs = [m for m in (b.get("mcqs") or []) if isinstance(m, dict) and m.get("answer")][:3]
+    if mcqs:
+        cap += "\n\nQuiz answers: " + ", ".join(f"Q{i}-{str(m['answer']).strip().lower()[:1]}" for i, m in enumerate(mcqs, 1))
+    return cap + "\n\n" + " ".join(b.get("hashtags", [])[:30])
 
 
 def post_accounts(state, accounts, label="Posted"):

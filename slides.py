@@ -154,7 +154,9 @@ class Slide:
             rows.append(("body", (ls, bf), int(len(ls) * bsize * 1.5) + 8))
         indent = 0 if t["align"] == "center" or not t["bullet"] else 48
         for s in bullets:
-            ls = _wrap(d, s, bf, width - indent)
+            ls = []
+            for part in str(s).split("\n"):   # a line break inside a bullet starts a new line
+                ls += _wrap(d, part, bf, width - indent)
             rows.append(("bullet", (ls, bf, indent), int(len(ls) * bsize * 1.5) + 18))
         return rows, len(hl)
 
@@ -222,24 +224,63 @@ def render(brief, outdir):
     t = THEMES[pick_theme(brief)]
     day = _parse_date(brief.get("date", ""))
     label = brief.get("label") or f"Daily Brief · {day.strftime('%d %b').upper()}"
-    items = brief.get("slides", [])[:8]          # 3-8 news slides, as the day needs
-    total = len(items) + 2
+    items = brief.get("slides", [])[:8]
+    dd = brief.get("deep_dive") or {}
+    mcqs = [m for m in (brief.get("mcqs") or []) if isinstance(m, dict) and m.get("q")][:3]
+    total = len(items) + 2 + (1 if dd.get("title") else 0) + (1 if mcqs else 0)
     slides = []
+    n = 1
 
-    s = Slide(t, label, 1, total)
-    s.block(None, brief.get("cover_title") or f"{len(items)} headlines every CSS aspirant should know",
-            [brief.get("hook", "")], cover=True)
+    s = Slide(t, label, n, total)
+    teasers = [x for x in (brief.get("teasers") or []) if x][:3]
+    if brief.get("cover_title"):
+        s.block(None, brief["cover_title"], [brief.get("hook", "")], cover=True)
+    elif teasers:
+        s.block(None, "Today for CSS aspirants", teasers, cover=True)
+    else:
+        s.block(None, f"{len(items)} headlines every CSS aspirant should know", [brief.get("hook", "")], cover=True)
     s.bottom("Swipe →")
     slides.append(s)
 
-    for i, it in enumerate(items, 2):
-        s = Slide(t, label, i, total)
+    for it in items:
+        n += 1
+        s = Slide(t, label, n, total)
         pts = [p for p in it.get("points", []) if p][:3]
-        s.block(it.get("tag", "INTERNATIONAL"), it.get("title", ""), bullets=pts)
+        if it.get("analysis"):
+            pts = pts[:2] + ["Analysis: " + it["analysis"]]
+        tag = it.get("tag", "INTERNATIONAL")
+        if it.get("paper"):
+            tag = f"{tag} · {it['paper']}"
+        s.block(tag, it.get("title", ""), bullets=pts)
         s.bottom("Swipe →")
         slides.append(s)
 
-    s = Slide(t, label, total, total)
+    if dd.get("title"):
+        n += 1
+        s = Slide(t, label, n, total)
+        rows = []
+        for key, name in (("background", "Background"), ("impact", "Impact"), ("challenges", "Challenges"),
+                          ("exam_question", "Exam question")):
+            if dd.get(key):
+                rows.append(f"{name}: {dd[key]}")
+        tag = "ANALYSIS OF THE DAY" + (f" · {dd['paper']}" if dd.get("paper") else "")
+        s.block(tag, dd["title"], bullets=rows)
+        s.bottom("Swipe →")
+        slides.append(s)
+
+    if mcqs:
+        n += 1
+        s = Slide(t, label, n, total)
+        rows = []
+        for i, m in enumerate(mcqs, 1):
+            opts = "   ".join(f"({chr(97 + j)}) {o}" for j, o in enumerate((m.get("options") or [])[:4]))
+            rows.append(f"Q{i}. {m['q']}\n{opts}")
+        s.block("TEST YOURSELF", "Quick quiz", ["Answers in the caption. Comment yours!"], bullets=rows)
+        s.bottom("Swipe →")
+        slides.append(s)
+
+    n += 1
+    s = Slide(t, label, n, total)
     terms = []
     for k in (brief.get("key_terms") or [])[:5]:
         terms.append(f"{k.get('term', '')}: {k.get('meaning', '')}" if isinstance(k, dict) else str(k))
