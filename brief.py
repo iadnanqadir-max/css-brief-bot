@@ -141,3 +141,14 @@ def revise_brief(brief, instruction):
                   "Here is today's brief:\n" + json.dumps(brief, ensure_ascii=False) +
                   f"\n\nRevise it according to this instruction from the page owner: {instruction}\n"
                   "Only search again if the instruction needs new information. Return the full revised JSON."}])
+
+
+def generate_revision(topic, day, days_left):
+    """A CSS 2027 countdown revision post on a fixed topic (not today's news)."""
+    return _run([{"role": "user", "content":
+        f"Make a REVISION post, not today's news, for the CSS 2027 exam (written papers start 27 January 2027; "
+        f"{days_left} days left). Topic: {topic}. Search the web to confirm facts from 2026 and late 2025. "
+        "Use the same JSON format: 4-5 slides with the key facts and events on this topic (each with 2 facts, an "
+        "analysis line and the CSS paper), a deep_dive with a likely exam question, 3 MCQs and key terms. "
+        f"Set \"cover_title\" to a short title for the topic (max 32 characters) and \"hook\" to "
+        f"\"CSS 2027 countdown: {days_left} days left\". Keep it strictly neutral, as in your rules."}])

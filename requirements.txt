@@ -3,3 +3,5 @@ uvicorn
 anthropic
 requests
 pillow
+
+img2pdf

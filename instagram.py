@@ -58,3 +58,32 @@ def publish_carousel(image_urls, caption, ig_user_id, page_id=None):
     post_id = _call("POST", f"{ig_user_id}/media_publish", token, creation_id=parent)["id"]
     link = _call("GET", post_id, token, fields="permalink").get("permalink", "")
     return post_id, link
+
+
+def list_carousel_images(ig_user_id, page_id, since, until):
+    """Return [(timestamp, [image_url, ...]), ...] for posts between since and until (datetimes, UTC), oldest first."""
+    import datetime as _dt
+    token = _token_for(page_id)
+    out, url = [], f"{BASE}/{ig_user_id}/media"
+    params = {"fields": "timestamp,media_type,media_url,children{media_url}", "limit": 50, "access_token": token}
+    while url:
+        data = requests.get(url, params=params, timeout=60).json()
+        if "error" in data:
+            raise RuntimeError(data["error"].get("message", str(data)))
+        stop = False
+        for m in data.get("data", []):
+            ts = _dt.datetime.strptime(m["timestamp"], "%Y-%m-%dT%H:%M:%S%z")
+            if ts < since:
+                stop = True
+                break
+            if ts >= until:
+                continue
+            if m.get("media_type") == "CAROUSEL_ALBUM":
+                imgs = [c["media_url"] for c in m.get("children", {}).get("data", []) if c.get("media_url")]
+            else:
+                imgs = [m["media_url"]] if m.get("media_url") else []
+            if imgs:
+                out.append((ts, imgs))
+        url = None if stop else data.get("paging", {}).get("next")
+        params = None
+    return sorted(out, key=lambda x: x[0])

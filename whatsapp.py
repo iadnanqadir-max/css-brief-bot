@@ -18,6 +18,10 @@ def send_image(url, caption=""):
     return _post({"type": "image", "image": {"link": url, "caption": caption[:1000]}})
 
 
+def send_document(url, filename, caption=""):
+    return _post({"type": "document", "document": {"link": url, "filename": filename, "caption": caption}})
+
+
 def send_template():
     """Used when the 24-hour chat window has closed (WhatsApp blocks free-form messages then)."""
     return _post({"type": "template", "template": {"name": config.WA_TEMPLATE_NAME,

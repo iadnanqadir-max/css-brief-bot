@@ -172,6 +172,8 @@ def handle_command(text):
             send_preview(state)
         elif low == "run":
             pass  # handled outside the lock below
+        elif low in ("👍", "hi", "hello", "ok👍", "thanks", "thank you", "yes!", "done", "salam", "aoa"):
+            wa.send_text("✅ Noted. Tomorrow's brief will reach you at 7:00 am.")
         else:
             wa.send_text(HELP)
     if low == "run":
@@ -276,6 +278,144 @@ async def custom(key: str, request: Request, bg: BackgroundTasks):
         raise HTTPException(400, "no slides")
     bg.add_task(custom_run, b)
     return {"started": True}
+
+
+NUDGE = "🌙 Reply 👍 to receive tomorrow's 7:00 am brief. (WhatsApp only lets the bot message you if you've replied in the last 24 hours.)"
+
+
+@app.get("/nudge")
+def nudge(key: str):
+    """Evening reminder that keeps WhatsApp's 24-hour window open (free; it only arrives if the window is open)."""
+    if key != config.RUN_SECRET:
+        raise HTTPException(403)
+    r = wa.send_text(NUDGE)
+    return {"sent": not wa.window_closed(r)}
+
+
+# CSS 2027 written exam begins 27 Jan 2027: one revision post a day from 1 to 26 January.
+COUNTDOWN = {
+    1: "Top 10 Pakistan events of 2026",
+    2: "Pakistan's economy in 2026: key numbers",
+    3: "International summits of 2026",
+    4: "Pakistan's foreign relations in 2026",
+    5: "Climate change and COP31 (2026)",
+    6: "Global economy and trade in 2026",
+    7: "UN and international organisations in 2026",
+    8: "Science and technology breakthroughs of 2026",
+    9: "Global health in 2026",
+    10: "Pakistan's energy sector in 2026",
+    11: "Water security in Pakistan",
+    12: "Education and human development indicators",
+    13: "Gender and social indicators for Pakistan",
+    14: "Governance and public-sector reforms in Pakistan, 2026",
+    15: "Pakistan and the Muslim world: OIC and GCC",
+    16: "CPEC and China-Pakistan economic ties in 2026",
+    17: "Great-power competition: US, China, Russia in 2026",
+    18: "Regional organisations: SCO, ECO, SAARC",
+    19: "Pakistan in global indices and rankings, 2026",
+    20: "Important reports and firsts of 2026 (MCQ bank)",
+    21: "Major international awards and appointments of 2026",
+    22: "Afghanistan and Central Asian connectivity",
+    23: "Food security and agriculture in Pakistan",
+    24: "Population and urbanisation in Pakistan",
+    25: "Top essay themes from the news of 2026",
+    26: "Last-day rapid revision: 2026 in key facts",
+}
+
+
+def revision_run(day, topic):
+    with LOCK:
+        state = load()
+        try:
+            b = brief_mod.generate_revision(topic, day, 27 - day)
+            b["label"] = f"CSS 2027 Countdown · Day {day}"
+            build(b, state)
+            send_preview(state)
+        except Exception as e:
+            traceback.print_exc()
+            wa.send_text(f"⚠️ Countdown post failed: {e}")
+
+
+@app.get("/revision")
+def revision(key: str, bg: BackgroundTasks, day: int = 0):
+    """Evening CSS 2027 countdown post (1-26 January only), sent to WhatsApp for your OK."""
+    if key != config.RUN_SECRET:
+        raise HTTPException(403)
+    today = _today_pkt()
+    if not day:
+        if today.year != 2027 or today.month != 1:
+            return {"started": False, "reason": "countdown runs 1-26 January 2027 only"}
+        day = today.day
+    topic = COUNTDOWN.get(day)
+    if not topic:
+        return {"started": False, "reason": "no countdown topic for this day"}
+    bg.add_task(revision_run, day, topic)
+    return {"started": True, "day": day, "topic": topic}
+
+
+def monthly_run(year, month):
+    import requests
+    from PIL import Image, ImageDraw
+    try:
+        tz = datetime.timezone(datetime.timedelta(hours=5))
+        since = datetime.datetime(year, month, 1, tzinfo=tz)
+        until = datetime.datetime(year + (month == 12), month % 12 + 1, 1, tzinfo=tz)
+        acct = next((a for a in config.IG_ACCOUNTS if a["name"] == "irizmemon"), config.IG_ACCOUNTS[0])
+        posts = ig.list_carousel_images(acct["id"], acct.get("page_id"), since, until)
+        if not posts:
+            wa.send_text(f"No posts found for {since.strftime('%B %Y')}, so no monthly PDF.")
+            return
+        title = since.strftime("%B %Y")
+        cover = Image.new("RGB", (1080, 1080), (12, 68, 124))
+        d = ImageDraw.Draw(cover)
+        f1, f2 = slides._font("Montserrat-ExtraBold.ttf", 92), slides._font("Inter-Regular.ttf", 44)
+        for y, (txt, f) in zip((300, 420, 560, 640, 900), (("Current Affairs", f1), (title, f1),
+                               ("for CSS & PMS aspirants", f2), (f"{len(posts)} daily briefs in one file", f2),
+                               (slides._handle(), f2))):
+            d.text(((1080 - d.textlength(txt, font=f)) / 2, y), txt, font=f, fill=(255, 255, 255))
+        import io
+        import img2pdf
+        buf = io.BytesIO()
+        cover.save(buf, "JPEG", quality=90)
+        pages = [buf.getvalue()]          # keep JPEG bytes as they are: low memory on the free server
+        for _, urls in posts:
+            for u in urls:
+                try:
+                    data = requests.get(u, timeout=60).content
+                    if data[:2] == b"\xff\xd8":
+                        pages.append(data)
+                except Exception:
+                    pass
+        name = f"Current-Affairs-{since.strftime('%B-%Y')}-irizmemon.pdf"
+        folder = os.path.join(config.DATA_DIR, "media", "monthly")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, name), "wb") as fh:
+            fh.write(img2pdf.convert(pages))
+        url = f"{config.PUBLIC_BASE_URL.rstrip('/')}/media/monthly/{name}"
+        r = wa.send_document(url, name, f"📚 {title} compilation: {len(posts)} briefs, {len(pages)} pages. "
+                                         "Forward it to aspirants and groups.")
+        if wa.window_closed(r):
+            print("[monthly] WhatsApp window closed; PDF at " + url, flush=True)
+    except Exception as e:
+        traceback.print_exc()
+        wa.send_text(f"⚠️ Monthly PDF failed: {e}")
+
+
+@app.get("/monthly")
+def monthly(key: str, bg: BackgroundTasks, month: str = ""):
+    """PDF of a month's Instagram posts, sent to WhatsApp. Default: the month just ended if run on the 1st-3rd,
+    otherwise the current month so far."""
+    if key != config.RUN_SECRET:
+        raise HTTPException(403)
+    today = _today_pkt()
+    if month:
+        y, m = (int(x) for x in month.split("-"))
+    elif today.day <= 3:
+        y, m = (today.year - 1, 12) if today.month == 1 else (today.year, today.month - 1)
+    else:
+        y, m = today.year, today.month
+    bg.add_task(monthly_run, y, m)
+    return {"started": True, "month": f"{y}-{m:02d}"}
 
 
 @app.get("/autopost")
