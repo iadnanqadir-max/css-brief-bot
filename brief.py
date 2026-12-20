@@ -104,9 +104,16 @@ def _parse(text):
     return best
 
 
-def generate_brief():
+def generate_brief(recent=None):
     today = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=5))).strftime("%d %B %Y")
-    return _run([{"role": "user", "content": f"Today is {today} (Pakistan time). Prepare today's brief."}])
+    msg = f"Today is {today} (Pakistan time). Prepare today's brief."
+    if recent:
+        msg += ("\n\nThese stories were ALREADY covered in the last few days:\n- " + "\n- ".join(recent) +
+                "\n\nDo NOT repeat any of them. Readers see the page daily, so every item must be new. "
+                "Use a related story only if there is a genuinely new development reported in the last 24 hours, "
+                "and then make the headline and points about what is new (not the same facts again). "
+                "If a topic has no new development, pick a different story.")
+    return _run([{"role": "user", "content": msg}])
 
 
 def revise_brief(brief, instruction):

@@ -112,8 +112,17 @@ def daily_run():
     with LOCK:
         state = load()
         try:
-            b = brief_mod.generate_brief()
+            history = state.get("history") or [  # seed after a redeploy (server disk is wiped)
+                {"title": "IMF $1.2 billion tranche for Pakistan", "points": "IMF approval and release of the tranche"}]
+            history = history[-40:]
+            recent = [h["title"] + (" — " + h["points"] if h.get("points") else "") for h in history]
+            b = brief_mod.generate_brief(recent)
             build(b, state)
+            for it in b.get("slides", []):
+                history.append({"date": b.get("date", ""), "title": it.get("title", ""),
+                                "points": "; ".join(it.get("points", [])[:2])})
+            state["history"] = history[-40:]   # about the last 5-6 days
+            save(state)
             send_preview(state)
         except Exception as e:
             traceback.print_exc()
