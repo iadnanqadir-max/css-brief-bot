@@ -40,10 +40,11 @@ app.mount("/media", StaticFiles(directory=os.path.join(config.DATA_DIR, "media")
 
 AUTO = ", ".join("@" + a["name"] for a in config.IG_ACCOUNTS if a.get("auto"))
 MANUAL = ", ".join("@" + a["name"] for a in config.IG_ACCOUNTS if not a.get("auto"))
+HOLD_HELP = "\n*HOLD* – pause everything  ·  *RESUME* – start again"
 HELP = ((f"{AUTO} auto-posts at 8:00 am unless you reply SKIP." if AUTO else "Nothing is posted automatically.")
         + (f" {MANUAL} posts only after your OK." if MANUAL else "") + "\n"
         "Reply:\n*OK* – post to all accounts now\n*OK " + (config.IG_ACCOUNTS[0]["name"] if config.IG_ACCOUNTS else "name") + "* – post to one account only\n*EDIT: your instruction* – e.g. EDIT: make slide 2 shorter\n"
-        "*SKIP* – don't post today\n*PREVIEW* – send the preview again\n*RUN* – make a fresh brief now")
+        "*SKIP* – don't post today\n*PREVIEW* – send the preview again\n*RUN* – make a fresh brief now" + HOLD_HELP)
 
 
 # ---------- state ----------
@@ -53,6 +54,14 @@ def load():
             return json.load(f)
     except Exception:
         return {}
+
+
+def held(state=None):
+    """Posting is on hold until you reply RESUME. After a redeploy it starts held unless env HOLD=0."""
+    state = load() if state is None else state
+    if "hold" not in state:
+        return os.environ.get("HOLD", "1") != "0"
+    return bool(state["hold"])
 
 
 def save(state):
@@ -142,6 +151,16 @@ def handle_command(text):
             send_preview(state)  # first reply after a template just opens the chat window
             return
         words = low.split()
+        if low in ("hold", "pause", "stop"):
+            state["hold"] = True
+            save(state)
+            wa.send_text("⏸️ On hold. No briefs, reminders or posts until you reply RESUME.")
+            return
+        if low in ("resume", "start"):
+            state["hold"] = False
+            save(state)
+            wa.send_text("▶️ Resumed. The next brief comes at 7:00 am. (Reply HOLD to pause again.)")
+            return
         if words and words[0] in ("ok", "yes", "post", "haan", "ji"):
             if state.get("status") != "pending":
                 wa.send_text("Nothing is waiting to be posted. Reply RUN to make a new brief.")
@@ -184,7 +203,8 @@ def handle_command(text):
 # ---------- routes ----------
 @app.get("/")
 def home():
-    return {"ok": True, "status": load().get("status", "none")}
+    s = load()
+    return {"ok": True, "status": s.get("status", "none"), "hold": held(s)}
 
 
 PRIVACY_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8">
@@ -230,6 +250,8 @@ def run(key: str, bg: BackgroundTasks, backup: int = 0):
     """backup=1 is used by the 7:15 / 7:30 safety runs: they only act if today's brief is missing."""
     if key != config.RUN_SECRET:
         raise HTTPException(403)
+    if held():
+        return {"started": False, "reason": "on hold"}
     if backup and _has_todays_brief(load()):
         return {"started": False, "reason": "today's brief already exists"}
     bg.add_task(daily_run)
@@ -288,6 +310,8 @@ def nudge(key: str):
     """Evening reminder that keeps WhatsApp's 24-hour window open (free; it only arrives if the window is open)."""
     if key != config.RUN_SECRET:
         raise HTTPException(403)
+    if held():
+        return {"sent": False, "reason": "on hold"}
     r = wa.send_text(NUDGE)
     return {"sent": not wa.window_closed(r)}
 
@@ -341,6 +365,8 @@ def revision(key: str, bg: BackgroundTasks, day: int = 0):
     """Evening CSS 2027 countdown post (1-26 January only), sent to WhatsApp for your OK."""
     if key != config.RUN_SECRET:
         raise HTTPException(403)
+    if held():
+        return {"started": False, "reason": "on hold"}
     today = _today_pkt()
     if not day:
         if today.year != 2027 or today.month != 1:
@@ -422,6 +448,8 @@ def monthly(key: str, bg: BackgroundTasks, month: str = ""):
 def autopost(key: str, bg: BackgroundTasks):
     if key != config.RUN_SECRET:
         raise HTTPException(403)
+    if held():
+        return {"started": False, "reason": "on hold"}
     bg.add_task(auto_post)
     return {"started": True}
 
